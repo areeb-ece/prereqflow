@@ -40,6 +40,7 @@ University program maps list courses by semester but hide the dependency structu
   - **Semesters:** the program map's semester columns
   - **Free flow:** columns built from the prerequisite graph
 - Engineering electives chosen from each program's list
+- Grades from [GPA Tools](https://areeb-ece.github.io/GPATools/) shown on the cards and in the plan panel
 - Export the chart as PNG (up to 6x) or SVG, and course data as JSON, CSV or text
 
 It is a static site with no build step, no framework and no server. Other things it helps with:
@@ -50,7 +51,7 @@ It is a static site with no build step, no framework and no server. Other things
 
 ### Privacy
 
-The session (courses, layout mode, filter and highlights) is saved in `localStorage` in your browser only, and so is the plan (completed and goal courses, under its own key so starting over never clears it) and the display settings (shared with the other sites on areeb-ece.github.io). Nothing is uploaded anywhere.
+The session (courses, layout mode, filter and highlights) is saved in `localStorage` in your browser only, and so is the plan (completed and goal courses, under its own key so starting over never clears it) and the display settings (shared with the other sites on areeb-ece.github.io). Grades from GPA Tools are read from the same browser storage and never changed. Nothing is uploaded anywhere.
 
 ## Technologies
 
@@ -283,6 +284,17 @@ Liberal studies and science electives aren't chosen here. Mechanical Engineering
 - **Show details**: click to open a course's details, which also have **Mark completed** and **Set as goal** buttons.
 
 The **plan panel** lists your goals, the path to them step by step, and every course available now. Completions count everywhere: a course marked in Mechanical is also completed in Electrical and the all-programs view. For Capstone, the program shown decides which year 1-3 courses count; in the all-programs view it's the program with the fewest left. The plan is saved in the browser, separately from the sheet, so it survives reloads, the **Start screen** and program switches, and a JSON export carries it too.
+
+### GPA Tools
+
+PrereqFlow shows the grades you track in [GPA Tools](https://areeb-ece.github.io/GPATools/), which is served from the same address and so shares the browser's `localStorage`. It only reads them (`otu.grades.v1`) and never writes GPA Tools' data.
+
+- **Cards**: a course with a grade shows its letter after the code. A final grade is solid, a failed (F) one is tinted red, and one still in progress has a dashed outline and a trailing "…" (for example `B+…`, "B+ so far"). The **Grades** button in the toolbar hides or shows them; the choice is saved (`prereqflow.grades`). PNG and SVG exports show the badges only while they are shown.
+- **Plan panel**: shows your cGPA with a link to GPA Tools. It also lists courses passed there (D or better, final) that aren't marked completed, with a **Mark done** button, and completed courses that have a final F there, with an **Unmark** button. Both can be undone.
+- With no grades stored, the plan panel shows a one-line link to GPA Tools and nothing else changes.
+- Grades update when you change them in another tab.
+
+In the other direction, GPA Tools reads PrereqFlow's saved chart and plan (`prereqflow.session.v2`, `prereqflow.plan.v1`) to list the courses you have left. Both tools share `js/suite.js`.
 
 ### Zoom and navigation
 

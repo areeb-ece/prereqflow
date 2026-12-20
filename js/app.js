@@ -99,6 +99,22 @@ function savePlan() {
 }
 loadPlan();
 
+// Grades from GPA Tools (read only; see js/suite.js). `grades` is refreshed when another
+// tab or tool changes them; the toggle only hides the badges on the chart and in exports.
+const GRADES_KEY = "prereqflow.grades";
+let grades = OTUSuite.readGrades();
+let gradesOn = true;
+try { gradesOn = localStorage.getItem(GRADES_KEY) !== "off"; } catch (e) { /* default: on */ }
+const hasGrades = () => Object.keys(grades.courses).length > 0;
+// what a card shows for a course: { text, live, fail, label } or null
+function gradeOf(code) {
+  const g = gradesOn && grades.courses[code];
+  if (!g) return null;
+  const live = g.final === false;
+  const fail = !live && PFPlan.gradeFailed(g);
+  return { text: live ? g.letter + "…" : g.letter, live, fail, label: live ? `${g.letter} so far` : `grade ${g.letter}` };
+}
+
 function toGroups(v) {
   if (!v) return [];
   if (typeof v === "string") { const r = PF.parseRequirementText(v); return [...r.prereqs, ...r.coreqs]; }
@@ -699,7 +715,8 @@ function renderChart() {
     const delay = fresh ? `--in:${Math.min(900, p.col * 55 + (p.y / 76) * 10).toFixed(0)}ms` : "";
     const rq = ruleTag(c);
     const el = isElective(c);
-    return `<button type="button" class="card${fresh ? " rise" : ""}" data-code="${esc(c.code)}" style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;${delay}" aria-label="${esc(`${c.code} ${c.name}, ${el ? "engineering elective, " : ""}${semLong(c.semester)}`)}"><span class="code">${esc(c.code)}${el ? `<i class="rq" title="Engineering elective">elective</i>` : rq ? `<i class="rq" title="${esc(rq.title)}">${esc(rq.text)}</i>` : ""}${c.programs.length > 1 ? `<i title="Listed in ${c.programs.length} programs">×${c.programs.length}</i>` : ""}</span><span class="name">${esc(c.name)}</span><span class="pm"></span><span class="marks"></span></button>`;
+    const gr = gradeOf(c.code);
+    return `<button type="button" class="card${fresh ? " rise" : ""}" data-code="${esc(c.code)}" style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;${delay}" aria-label="${esc(`${c.code} ${c.name}, ${el ? "engineering elective, " : ""}${semLong(c.semester)}${gr ? ", " + gr.label : ""}`)}"><span class="code">${esc(c.code)}${gr ? `<i class="gr${gr.live ? " live" : ""}${gr.fail ? " fail" : ""}" title="${esc(gr.label)}">${esc(gr.text)}</i>` : ""}${el ? `<i class="rq" title="Engineering elective">elective</i>` : rq ? `<i class="rq" title="${esc(rq.title)}">${esc(rq.text)}</i>` : ""}${c.programs.length > 1 ? `<i title="Listed in ${c.programs.length} programs">×${c.programs.length}</i>` : ""}</span><span class="name">${esc(c.name)}</span><span class="pm"></span><span class="marks"></span></button>`;
   }).join("") + [...view.slots.values()].map(s => {
     const n = slotChoices(viewProgram(), s.semester);
     return `<button type="button" class="slot${n ? "" : " none"}" data-slot="${s.semester}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px" aria-label="${esc(`Engineering elective, ${semLong(s.semester)}: ${n ? "choose a course" : "none listed for this program"}`)}"><span class="code">Engineering elective</span><span class="name">${n ? "Choose a course" : "None listed for this program"}</span></button>`;
@@ -1119,6 +1136,7 @@ function planPanelHtml() {
   if (!plan.completed.size && !plan.goals.length) {
     h += `<p class="note sd-callout">Click a course to mark it completed; what you can take next lights up. Choose <b>Set a goal</b> and click a course to see, in order, what it takes to get there. Completed courses count in every program, and are kept between visits.</p>`;
   }
+  h += gradesPanelHtml();
   // goals and the path to them
   const path = P.path;
   h += `<h3>Goals</h3>`;
@@ -1151,6 +1169,22 @@ function planPanelHtml() {
   h += ready.length ? `<div class="plist">${ready.map(c => planItem(c.code, P)).join("")}</div>` : `<p class="plain muted">${vis.length && doneShown === vis.length ? "Every shown course is completed." : "Nothing shown is available yet."}</p>`;
   h += `</div><footer><button class="btn sd-btn sd-small" type="button" id="pClearGoals"${plan.goals.length ? "" : " disabled"}>Clear goals</button><button class="btn danger sd-btn sd-small sd-danger" type="button" id="pClearDone"${plan.completed.size ? "" : " disabled"}>Clear completed</button></footer>`;
   return h;
+}
+// GPA Tools in the plan panel: the cGPA once, what to mark done, what looks wrong
+function gpaLink(text = "GPA Tools") { return `<a href="${esc(OTUSuite.PATHS.gpa)}" target="_blank" rel="noopener">${esc(text)}</a>`; }
+function gradesPanelHtml() {
+  if (!hasGrades()) return `<p class="plain muted">Track your marks in ${gpaLink()} to see grades here.</p>`;
+  const n = PFPlan.gradeNotes(grades.courses, plan.completed, state.courses.keys());
+  let h = grades.cgpa !== null ? `<p class="plain gpa">cGPA <b>${esc(grades.cgpa.toFixed(2))}</b> · ${gpaLink()}</p>` : "";
+  if (n.passedNotDone.length) h += `<p class="plain gnote">Passed in GPA Tools, not marked done: ${esc(n.passedNotDone.join(", "))} <button type="button" class="btn sd-btn sd-small" id="pMarkPassed">Mark done</button></p>`;
+  for (const code of n.doneFailed) h += `<p class="plain gnote warn">${esc(code)}: F in GPA Tools — not completed? <button type="button" class="btn sd-btn sd-small" data-unmark="${esc(code)}">Unmark</button></p>`;
+  return h;
+}
+function setCompleted(codes, add, msg) {
+  const undo = new Set(plan.completed);
+  for (const c of codes) { if (add) plan.completed.add(c); else plan.completed.delete(c); }
+  planChanged();
+  showToast(msg, 6000, { label: "Undo", run: () => { plan.completed = undo; planChanged(); } });
 }
 // the plan block at the top of a pinned course's details
 function planDetailsHtml(c) {
@@ -1263,6 +1297,11 @@ function syncControls() {
   const has = state.courses.size > 0;
   $("#searchWrap").hidden = !has;
   $("#legendProg").hidden = state.programs.length < 2;
+  const gb = $("#btnGrades");
+  gb.hidden = !has || !hasGrades();
+  gb.setAttribute("aria-pressed", String(gradesOn));
+  const anyLive = has && gradesOn && [...state.courses.keys()].some(c => { const g = gradeOf(c); return g && g.live; });
+  $$(".lgGrade").forEach(k => { k.hidden = !anyLive; });
   $("#btnExport").disabled = !has;
   $("#zoombar").hidden = !has;
   $("#credit").hidden = !has;
@@ -1855,7 +1894,7 @@ function imageOptions() {
   const val = n => ($(`input[name=${n}]:checked`) || {}).value;
   return {
     scope: val("imgScope") || "view", scale: +(val("imgScale") || 3), theme: val("imgTheme") || "current",
-    format: val("imgFormat") || "png", title: $("#imgTitle").checked, hl: $("#imgHl").checked && state.highlights.length > 0,
+    format: val("imgFormat") || "png", grades: gradesOn && hasGrades(), title: $("#imgTitle").checked, hl: $("#imgHl").checked && state.highlights.length > 0,
     plan: !$("#imgPlan").disabled && ($("#imgPlan").checked || val("imgScope") === "path"),
   };
 }
@@ -1939,6 +1978,7 @@ function buildImageSpec(o) {
   ops.push(...edgeOps, ...hiOps);
 
   // cards
+  let anyLive = false;
   const drawn = [];
   for (const c of lay.visible) {
     const n = lay.nodes.get(c.code);
@@ -1956,6 +1996,15 @@ function buildImageSpec(o) {
     const border = hc || (pc && pc.border) || P.rule;
     ops.push({ t: "rect", x, y, w: n.w, h: n.h, r: 10, stroke: border, sw: trees.roots.has(c.code) ? 2.2 : pc && !hc ? pc.sw : 1, dash: !hc && pc ? pc.dash : null, a: a * (!hc && pc ? pc.ba : 1) });
     ops.push({ t: "text", x: x + 10, y: y + 19, text: c.code, size: 12.5, weight: 700, color: hc || P.ink, a });
+    const gr = o.grades ? gradeOf(c.code) : null;
+    if (gr) { // the grade badge sits after the code: solid when final, dashed outline and "…" while in progress
+      const gx = x + 10 + PFImage.measure(c.code, 12.5, 700) + 6, gw = PFImage.measure(gr.text, 10, 700) + 10;
+      const gc = gr.fail ? P.back : P.ink;
+      if (gr.live) ops.push({ t: "rect", x: gx, y: y + 7, w: gw, h: 15, r: 7.5, stroke: P.ink3, sw: 1, dash: [3, 2], a });
+      else ops.push({ t: "rect", x: gx, y: y + 7, w: gw, h: 15, r: 7.5, fill: gc, a: 0.16 * a });
+      ops.push({ t: "text", x: gx + gw / 2, y: y + 18, text: gr.text, size: 10, weight: 700, color: gr.live ? P.ink2 : gc, anchor: "middle", a });
+      if (gr.live) anyLive = true;
+    }
     if (pc && pc.badge) { // the plan badge takes the corner, as on screen
       const bw = PFImage.measure(pc.badge, 10, 700) + 12;
       ops.push({ t: "rect", x: x + n.w - 7 - bw, y: y + 7, w: bw, h: 15, r: 7.5, fill: pc.badgeColor, a: 0.16 * a });
@@ -2053,6 +2102,7 @@ function buildImageSpec(o) {
       if (goals) item(x => { sw(x, {}); ops.push({ t: "rect", x: x + 5, y: ly - 10, w: 16, h: 11, r: 3, stroke: P.goal, sw: 1.5, dash: [3, 2] }); }, "goal path");
       if (path) item(x => ops.push({ t: "path", d: `M${x},${ly - 4} H${x + 26}`, stroke: P.goal, sw: 2 }), "path link");
     }
+    if (anyLive) item(x => { ops.push({ t: "rect", x: x + 2, y: ly - 11, w: 22, h: 13, r: 6.5, stroke: P.ink3, sw: 1, dash: [3, 2] }); }, "grade so far");
     item(x => ops.push({ t: "path", d: `M${x},${ly - 4} H${x + 26}`, stroke: P.ink2, sw: 1.5 }), "required");
     item(x => ops.push({ t: "path", d: `M${x},${ly - 4} H${x + 26}`, stroke: P.ink2, sw: 1.5, dash: [4, 3] }), "either / or");
     if (lay.edges.some(e => e.kind === "back")) item(x => ops.push({ t: "path", d: `M${x},${ly - 4} H${x + 26}`, stroke: P.back, sw: 1.5, dash: [2, 3] }), "listed out of order");
@@ -2378,6 +2428,13 @@ $("#details").addEventListener("click", e => {
     showToast("Cleared goals", 5000, { label: "Undo", run: () => { plan.goals = undo; planChanged(); } });
     return;
   }
+  if (e.target.closest("#pMarkPassed")) {
+    const codes = PFPlan.gradeNotes(grades.courses, plan.completed, state.courses.keys()).passedNotDone;
+    if (codes.length) setCompleted(codes, true, `✓ ${plural(codes.length, "course")} marked completed`);
+    return;
+  }
+  const um = e.target.closest("[data-unmark]");
+  if (um) { setCompleted([um.dataset.unmark], false, `${esc(um.dataset.unmark)} marked not completed`); return; }
   const cd = e.target.closest("#pClearDone");
   if (cd) {
     arm(cd, `Clear all ${plan.completed.size}?`, () => {
@@ -2582,6 +2639,18 @@ document.addEventListener("keydown", e => {
   else if (e.key === "1") zoomBy(1 / zoom);
   else if (e.key === "p" && !e.ctrlKey && !e.metaKey) setPlanOn(!plan.on);
   else if (e.key === "h" && state.selected) setHighlight(state.selected, state.highlights.some(h => h.code === state.selected) ? null : "pre");
+});
+
+$("#btnGrades").addEventListener("click", () => {
+  gradesOn = !gradesOn;
+  try { localStorage.setItem(GRADES_KEY, gradesOn ? "on" : "off"); } catch (e) { /* not remembered */ }
+  render();
+});
+// grades changed in another tab or tool
+OTUSuite.onChange(key => {
+  if (key !== null && key !== OTUSuite.KEYS.grades) return;
+  grades = OTUSuite.readGrades();
+  if (state.courses.size) render();
 });
 
 if (!shared) setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark", false);

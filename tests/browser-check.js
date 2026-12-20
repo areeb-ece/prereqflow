@@ -519,6 +519,66 @@ async function check(name, fn) {
         else assert.ok(await page.isHidden("#planbar"));
       });
 
+      await check("GPA Tools grades: badges, toggle, plan panel actions", async () => {
+        const badge = code => page.$eval(`.card[data-code="${code}"] i.gr`, e => ({ text: e.textContent, cls: e.className })).catch(() => null);
+        assert.equal(await page.$$eval("#cards i.gr", e => e.length), 0, "no badges without grades");
+        assert.ok(await page.isHidden("#btnGrades"), "no toggle without grades");
+        await page.keyboard.press("p");
+        await wait(300);
+        assert.match(await page.textContent("#details"), /Track your marks in GPA Tools to see grades here\./);
+        assert.doesNotMatch(await page.textContent("#details"), /cGPA/);
+        await page.evaluate(() => localStorage.setItem("otu.grades.v1", JSON.stringify({ format: "otu-grades", version: 1, cgpa: 3.21, courses: {
+          "ENGR 1015U": { letter: "A-", points: 3.7, percent: 82, final: true, term: "202509", credits: 3 },
+          "MATH 1010U": { letter: "F", points: 0, percent: 30, final: true, term: "202509", credits: 3 },
+          "PHY 1010U": { letter: "B", points: 3, percent: 74, final: false, term: "202609", credits: 3 },
+        } })));
+        await page.reload();
+        await wait(500);
+        await page.click("#wResumeBtn");
+        await wait(600);
+        const a = await badge("ENGR 1015U"), f = await badge("MATH 1010U"), l = await badge("PHY 1010U");
+        assert.equal(a.text, "A-"); assert.doesNotMatch(a.cls, /live|fail/);
+        assert.equal(f.text, "F"); assert.match(f.cls, /fail/);
+        assert.equal(l.text, "B…"); assert.match(l.cls, /live/);
+        assert.match(await page.$eval('.card[data-code="PHY 1010U"]', e => e.getAttribute("aria-label")), /B so far/);
+        assert.ok(await page.$$eval(".lgGrade", e => e.some(x => !x.hidden)), "key for the in-progress mark");
+        assert.ok(await page.$eval("#btnGrades", e => e.getAttribute("aria-pressed") === "true"));
+        await shot("7-grades");
+        // plan panel
+        const panel = await page.textContent("#details");
+        assert.match(panel, /cGPA 3\.21 · GPA Tools/);
+        assert.match(panel, /Passed in GPA Tools, not marked done: ENGR 1015U/);
+        assert.doesNotMatch(panel, /Passed in GPA Tools, not marked done:[^M]*PHY 1010U/, "in-progress isn't passed");
+        assert.match(panel, /MATH 1010U: F in GPA Tools — not completed\?/);
+        await shot("7-grades-plan");
+        await page.click("#pMarkPassed");
+        await wait(200);
+        assert.ok(await page.$eval('.card[data-code="ENGR 1015U"]', e => e.classList.contains("p-done")), "marked completed");
+        assert.doesNotMatch(await page.textContent("#details"), /Passed in GPA Tools/);
+        await toastAct();
+        assert.ok(!(await page.$eval('.card[data-code="ENGR 1015U"]', e => e.classList.contains("p-done"))), "Undo");
+        assert.match(await page.textContent("#details"), /Passed in GPA Tools, not marked done: ENGR 1015U/);
+        await page.click('#details [data-unmark="MATH 1010U"]');
+        await wait(200);
+        assert.ok(!(await page.$eval('.card[data-code="MATH 1010U"]', e => e.classList.contains("p-done"))));
+        await toastAct();
+        assert.ok(await page.$eval('.card[data-code="MATH 1010U"]', e => e.classList.contains("p-done")), "Undo restores");
+        // the toggle hides the badges, and it is remembered
+        await tap("#btnGrades");
+        await wait(200);
+        assert.equal(await page.$$eval("#cards i.gr", e => e.length), 0);
+        assert.equal(await page.evaluate(() => localStorage.getItem("prereqflow.grades")), "off");
+        assert.ok(await page.$$eval(".lgGrade", e => e.every(x => x.hidden)));
+        await tap("#btnGrades");
+        assert.equal(await page.$$eval("#cards i.gr", e => e.length), 3);
+        // another tab changes the grades
+        await page.evaluate(() => { localStorage.removeItem("otu.grades.v1"); dispatchEvent(new StorageEvent("storage", { key: "otu.grades.v1" })); });
+        await wait(200);
+        assert.equal(await page.$$eval("#cards i.gr", e => e.length), 0, "re-renders on change");
+        await page.keyboard.press("p");
+        await wait(200);
+      });
+
       await check("exports: JSON (with plan), CSV, text, filtered JSON", async () => {
         await tap("#btnExport");
         const j = await download(() => page.click('#exportMenu [data-dl="json"]:not([data-only])'));

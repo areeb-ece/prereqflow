@@ -225,6 +225,26 @@ const PFPlan = (() => {
     return { steps, step, needed, goals: goalList, doneGoals: goalList.filter(done), short, pools: usedPools, picks };
   }
 
-  return { CREDITS, rules, evaluate, plan, yearsPool, semIn };
+  // GPA Tools grades against the plan (see js/suite.js for the grade shape). Only final
+  // grades count: D or better (1.0+ points) passes, F fails. `codes` are the courses on
+  // the sheet; grades: { code: { letter, points, final } }; completed: Set of codes.
+  // → { passedNotDone: [codes passed but not marked completed],
+  //     doneFailed: [codes marked completed that have a final F] }
+  const gradePassed = g => !!g && g.final !== false && typeof g.points === "number" && g.points >= 1;
+  const gradeFailed = g => !!g && g.final !== false && (String(g.letter).toUpperCase() === "F" || g.points === 0);
+  function gradeNotes(grades, completed, codes) {
+    const out = { passedNotDone: [], doneFailed: [] };
+    for (const code of codes) {
+      const g = grades && grades[code];
+      if (!g) continue;
+      if (completed.has(code)) { if (gradeFailed(g)) out.doneFailed.push(code); }
+      else if (gradePassed(g)) out.passedNotDone.push(code);
+    }
+    out.passedNotDone.sort(cmpCode);
+    out.doneFailed.sort(cmpCode);
+    return out;
+  }
+
+  return { CREDITS, rules, evaluate, plan, yearsPool, semIn, gradeNotes, gradePassed, gradeFailed };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = PFPlan;

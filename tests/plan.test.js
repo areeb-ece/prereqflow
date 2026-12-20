@@ -163,3 +163,19 @@ test("each program's own semester decides which courses its capstone counts", ()
   assert.ok(!two.list.includes("MECE 2640U"), "not a year 1–2 course in Mechatronics");
   assert.ok(PFPlan.yearsPool(all, new Set(), AUTO, cap, 2).list.includes("MECE 2640U"), "but it is in Automotive");
 });
+
+test("gradeNotes: passed-not-done and done-but-failed, final grades only", () => {
+  const grades = {
+    "A 1": { letter: "A-", points: 3.7, final: true },
+    "D 1": { letter: "D", points: 1, final: true },
+    "F 1": { letter: "F", points: 0, final: true },
+    "F 2": { letter: "F", points: 0, final: true },
+    "B 1": { letter: "B", points: 3, final: false },
+    "F 3": { letter: "F", points: 0, final: false },
+    "Z 9": { letter: "A", points: 4, final: true },
+  };
+  const n = PFPlan.gradeNotes(grades, new Set(["F 2", "A 1", "B 1", "F 3"]), ["A 1", "D 1", "F 1", "F 2", "B 1", "F 3", "N 1"]);
+  assert.deepEqual(n.passedNotDone, ["D 1"], "D passes; failed, in-progress, completed and ungraded don't count");
+  assert.deepEqual(n.doneFailed, ["F 2"], "only a final F on a completed course; not in-progress, not codes off the sheet");
+  assert.deepEqual(PFPlan.gradeNotes({}, new Set(), ["A 1"]), { passedNotDone: [], doneFailed: [] });
+});
