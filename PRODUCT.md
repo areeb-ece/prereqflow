@@ -37,7 +37,7 @@ image of it.
 ## Operating Context
 
 - Served at areeb-ece.github.io/prereqflow/ from this repo's GitHub Pages; it also runs from disk.
-- Part of a family with the portfolio, OTU Calendar and Satisfactory Tools. The shared design system
+- Part of a family with the portfolio, OTU Calendar, GPA Tools and Satisfactory Tools. GPA Tools (areeb-ece.github.io/GPATools/) shares this origin's `localStorage`: PrereqFlow reads its grades and shows them on cards and in the plan panel, and GPA Tools reads PrereqFlow's saved chart and plan to list the courses left. `js/suite.js` is the shared contract. The shared design system
   (`/design/` in the portfolio repo: themes, scales, `sd-` components, settings panel, night sky) is
   the visual authority, and changing it restyles every site. A copy in `css/fallback.css` covers
   offline use and older deploys.
@@ -50,7 +50,7 @@ image of it.
   `npm test` covers the parser, layout and planner.
 - Built-in data, plus your own courses as typed lines, or JSON/CSV/text files exported from PrereqFlow.
   PDF import exists but is switched off.
-- Storage: `localStorage` only (the session, the plan, and the shared design settings).
+- Storage: `localStorage` only (the session, the plan, the grades toggle, and the shared design settings). It reads `otu.grades.v1` (written by GPA Tools) and never writes it; its own `prereqflow.session.v2` and `prereqflow.plan.v1` are read by GPA Tools.
 - Behaviour, data handling, storage keys and URLs are stable; design work restyles and reorganizes.
 
 ## Brand Commitments
