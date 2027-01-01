@@ -519,6 +519,59 @@ async function check(name, fn) {
         else assert.ok(await page.isHidden("#planbar"));
       });
 
+      await check("the start screen never replaces a saved sheet for good", async () => {
+        const KEY = "prereqflow.session.v2";
+        const before = await page.evaluate(k => localStorage.getItem(k), KEY);
+        // a saved sheet with a course added by hand, not resumed yet
+        const fresh = async () => {
+          await page.evaluate(([k, raw]) => {
+            const o = JSON.parse(raw);
+            o.data.courses.push({ code: "MINE 1000U", name: "Added by hand", semester: 1, prereqs: [], coreqs: [] });
+            localStorage.setItem(k, JSON.stringify(o));
+          }, [KEY, before]);
+          await page.reload();
+          await wait(500);
+        };
+        const kept = async what => {
+          assert.equal(await cardCount(), 159, `${what}: the sheet is back`);
+          assert.ok((await page.evaluate(k => localStorage.getItem(k), KEY)).includes("MINE 1000U"), `${what}: and saved again`);
+        };
+        await fresh();
+        await page.click("#wDefault");
+        await wait(600);
+        assert.equal(await cardCount(), 158);
+        assert.match(await page.textContent("#toast"), /last session/, "says what was replaced");
+        await toastAct();
+        await wait(400);
+        await kept("Open program maps");
+
+        await fresh();
+        await page.click("#wLines");
+        await wait(200);
+        await page.fill("#prows .prow:first-child .ptext", "ZZZ 1000U Check One");
+        await page.click("#btnAddRows");
+        await wait(500);
+        assert.equal(await cardCount(), 1);
+        await page.click("#btnUndoImport");
+        await wait(400);
+        await kept("Line input");
+
+        // a first visit still has nothing to undo
+        await page.evaluate(k => localStorage.removeItem(k), KEY);
+        await page.reload();
+        await wait(500);
+        await page.click("#wDefault");
+        await wait(600);
+        assert.ok(await page.isHidden("#toastAct"), "no Undo without a saved sheet");
+
+        await page.evaluate(([k, raw]) => localStorage.setItem(k, raw), [KEY, before]);
+        await page.reload();
+        await wait(500);
+        await page.click("#wResumeBtn");
+        await wait(600);
+        assert.equal(await cardCount(), 158);
+      });
+
       await check("GPA Tools grades: badges, toggle, plan panel actions", async () => {
         const badge = code => page.$eval(`.card[data-code="${code}"] i.gr`, e => ({ text: e.textContent, cls: e.className })).catch(() => null);
         assert.equal(await page.$$eval("#cards i.gr", e => e.length), 0, "no badges without grades");
