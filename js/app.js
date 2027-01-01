@@ -75,6 +75,14 @@ function readSaved() {
   } catch (e) { return null; }
 }
 
+// What Undo goes back to: the sheet on screen or, when none is open yet (the start screen
+// after a reload), the saved one, because the next change is saved over it.
+function undoPoint() {
+  if (state.courses.size) return snapshot();
+  const saved = readSaved();
+  return saved ? JSON.stringify(saved.data) : snapshot();
+}
+
 // Plan mode: completed courses and goal courses. Kept apart from the sheet, so it
 // survives switching programs, reloading the built-in maps and turning plan mode off.
 // A course is completed everywhere it appears, whichever program is shown.
@@ -350,7 +358,7 @@ function clearSheet() {
   $("#search").value = "";
 }
 function mergeBatches(batches) {
-  const before = snapshot();
+  const before = undoPoint();
   if (replaceOnImport) { clearSheet(); replaceOnImport = false; }
   const sizeBefore = state.courses.size;
   // Semester observations per course and program. Different programs taking a course
@@ -1404,7 +1412,8 @@ function openWelcome() {
 }
 function loadDefault(program) {
   if (!DEFAULT) return;
-  const undo = state.courses.size ? snapshot() : null;
+  const open = state.courses.size > 0;
+  const undo = open || readSaved() ? undoPoint() : null;
   clearSheet();
   replaceOnImport = false;
   state.courses = new Map(DEFAULT.courses.map(c => { const n = normalizeCourse(c); return [n.code, n]; }));
@@ -1416,7 +1425,7 @@ function loadDefault(program) {
   closeDialog("#welcomeDlg");
   render();
   fitAll(false);
-  if (undo) showToast("Loaded the built-in program maps", 5000, { label: "Undo", run: () => restoreUndo(undo, "Restored previous sheet") });
+  if (undo) showToast(open ? "Loaded the built-in program maps" : "The built-in program maps replaced your last session", open ? 5000 : 10000, { label: "Undo", run: () => restoreUndo(undo, "Restored previous sheet") });
 }
 
 // ───────────────────────── line input rows ─────────────────────────
@@ -1582,7 +1591,7 @@ function saveEdit() {
     programs: old ? old.programs : prog ? [prog] : [],
     ...(old && old.electiveIn && old.electiveIn.length ? { electiveIn: old.electiveIn } : {}),
   };
-  const undo = snapshot();
+  const undo = undoPoint();
   state.courses.set(code, course);
   persist();
   closeDialog("#editDlg");
