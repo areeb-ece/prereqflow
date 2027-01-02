@@ -349,7 +349,7 @@ async function readFile(file) {
 }
 
 // ───────────────────────── merging + report ─────────────────────────
-let lastUndo = null;
+let lastUndo = null, lastPlan = null; // the sheet, and the plan, before the last import
 let replaceOnImport = false; // set by the start screen: the next import replaces the sheet
 function clearSheet() {
   state.courses.clear(); state.programs = []; state.selected = state.hovered = null;
@@ -413,6 +413,7 @@ function mergeBatches(batches) {
   }
   const fixMap = new Map(fixes.map(([a, b]) => [a, b]));
   lastUndo = before;
+  lastPlan = null;
   persist();
   return { added: state.courses.size - sizeBefore, total: state.courses.size, conflicts, varied, fixes: [...fixMap], missing };
 }
@@ -483,6 +484,7 @@ async function importFiles(fileList) {
   // a PrereqFlow JSON export carries its plan: add it to the one already here
   const planned = batches.filter(b => b.plan);
   if (planned.length) {
+    lastPlan = { completed: [...plan.completed], goals: plan.goals.slice() };
     for (const b of planned) {
       for (const c of b.plan.completed) plan.completed.add(c);
       for (const g of b.plan.goals) if (!plan.goals.includes(g)) plan.goals.push(g);
@@ -2314,6 +2316,8 @@ $("#btnUndoImport").addEventListener("click", () => {
   if (!lastUndo) return;
   const u = lastUndo;
   lastUndo = null;
+  // the plan that came with the file goes too
+  if (lastPlan) { plan.completed = new Set(lastPlan.completed); plan.goals = lastPlan.goals; lastPlan = null; planCache = null; savePlan(); }
   closeDialog("#reportDlg");
   restoreUndo(u, "Import undone");
 });
@@ -2660,6 +2664,26 @@ OTUSuite.onChange(key => {
   if (key !== null && key !== OTUSuite.KEYS.grades) return;
   grades = OTUSuite.readGrades();
   if (state.courses.size) render();
+});
+
+// The sheet or the plan changed in another tab: take it in, so the next change here is saved
+// on top of it and not over it. What this tab is looking at (program, layout) stays.
+addEventListener("storage", e => {
+  if (e.key === PLAN_KEY && e.newValue) {
+    const view = { on: plan.on, brush: plan.brush, panel: plan.panel };
+    loadPlan();
+    Object.assign(plan, view);
+    planCache = null;
+    if (state.courses.size) render();
+  } else if (e.key === STORE_KEY && e.newValue && state.courses.size) {
+    const saved = readSaved();
+    if (!saved) return;
+    const { filter, mode } = state;
+    loadSnapshot(saved.data);
+    state.mode = mode;
+    if (!filter || filter === MANUAL || state.programs.includes(filter)) state.filter = filter;
+    render();
+  }
 });
 
 if (!shared) setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark", false);

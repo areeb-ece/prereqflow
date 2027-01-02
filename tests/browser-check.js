@@ -783,6 +783,69 @@ async function check(name, fn) {
         await page.keyboard.press("Escape");
       });
 
+      await check("Undo import also takes back the plan that came with the file", async () => {
+        const planNow = () => page.evaluate(() => JSON.parse(localStorage.getItem("prereqflow.plan.v1")));
+        const before = await planNow();
+        const json = { format: "prereqflow", courses: [{ code: "YYY 1000U", name: "From a file", semester: 1, prereqs: [], coreqs: [] }], plan: { completed: ["PHY 1020U"], goals: ["YYY 1000U"] } };
+        await page.setInputFiles("#fileInput", { name: "theirs.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(json)) });
+        await wait(600);
+        assert.ok((await planNow()).completed.includes("PHY 1020U"), "the file's plan is added");
+        await page.click("#btnUndoImport");
+        await wait(300);
+        const after = await planNow();
+        assert.deepEqual(after.completed, before.completed, "completed courses as they were");
+        assert.deepEqual(after.goals, before.goals, "goals as they were");
+      });
+
+      await check("a second tab never overwrites the first one's work", async () => {
+        const two = await ctx.newPage();
+        await two.goto(base);
+        await two.waitForTimeout(400);
+        await two.click("#wResumeBtn");
+        await two.waitForTimeout(500);
+        const read = k => page.evaluate(k => JSON.parse(localStorage.getItem(k)), k);
+        const before = await read("prereqflow.plan.v1");
+        const done = async (pg, code) => {
+          await pg.evaluate(c => document.querySelector(`.card[data-code="${c}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })), code);
+          await pg.waitForTimeout(450);
+          await pg.evaluate(() => document.querySelector("#dDone").click());
+          await pg.waitForTimeout(200);
+          await pg.evaluate(() => document.querySelector("#dClose").click());
+          await pg.waitForTimeout(200);
+        };
+        // plan mode with "Show details", in both tabs
+        for (const pg of [page, two]) {
+          await pg.evaluate(() => { if (document.querySelector("#planbar").hidden) document.querySelector('#planSeg [data-plan="1"]').click(); document.querySelector('#brushSeg [data-brush="pin"]').click(); });
+          await pg.waitForTimeout(200);
+        }
+        await done(page, "CHEM 1800U");
+        await done(two, "ENGR 1015U");
+        const both = (await read("prereqflow.plan.v1")).completed;
+        // a course added in the first tab is still there after the second tab saves
+        await page.evaluate(() => document.querySelector("#btnAdd").click());
+        await page.fill("#fCode", "TWOT 1000U");
+        await page.fill("#fName", "Added in the first tab");
+        await page.click("#fSave");
+        await wait(400);
+        await two.evaluate(() => { const s = document.querySelector("#semCount"); s.value = "10"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+        await two.waitForTimeout(300);
+        const sheet = (await read("prereqflow.session.v2")).data.courses.some(c => c.code === "TWOT 1000U");
+        await two.close();
+        // leave things as the other checks expect them
+        await page.evaluate(([b]) => {
+          localStorage.setItem("prereqflow.plan.v1", JSON.stringify(b));
+          const o = JSON.parse(localStorage.getItem("prereqflow.session.v2"));
+          o.data.courses = o.data.courses.filter(c => c.code !== "TWOT 1000U"); o.data.semCount = 8;
+          localStorage.setItem("prereqflow.session.v2", JSON.stringify(o));
+        }, [before]);
+        await page.reload();
+        await wait(500);
+        await page.click("#wResumeBtn");
+        await wait(500);
+        assert.ok(both.includes("CHEM 1800U") && both.includes("ENGR 1015U"), `both tabs' courses are kept: ${both.join(", ")}`);
+        assert.ok(sheet, "the added course is kept");
+      });
+
       await check("JSON export imports back, with its plan", async () => {
         await page.click(await tool("#btnHome"));
         await page.click("#wFile");
