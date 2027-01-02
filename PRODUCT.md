@@ -37,10 +37,8 @@ image of it.
 ## Operating Context
 
 - Served at areeb-ece.github.io/prereqflow/ from this repo's GitHub Pages; it also runs from disk.
-- Part of a family with the portfolio, OTU Calendar, GPA Tools and Satisfactory Tools. GPA Tools (areeb-ece.github.io/GPATools/) shares this origin's `localStorage`: PrereqFlow reads its grades and shows them on cards and in the plan panel, and GPA Tools reads PrereqFlow's saved chart and plan to list the courses left. `js/suite.js` is the shared contract. The shared design system
-  (`/design/` in the portfolio repo: themes, scales, `sd-` components, settings panel, night sky) is
-  the visual authority, and changing it restyles every site. A copy in `css/fallback.css` covers
-  offline use and older deploys.
+- Part of a family with the portfolio, OTU Calendar, GPA Tools and Satisfactory Tools. GPA Tools (areeb-ece.github.io/GPATools/) shares this origin's `localStorage`: PrereqFlow reads its grades and shows them on cards and in the plan panel, and GPA Tools reads PrereqFlow's saved chart and plan to list the courses left. `js/suite.js` is the shared contract. The look is
+  the set's own (`css/suite.css`, the same file in the three repos).
 - Course data comes from the official program maps; students should always check the academic
   calendar.
 
@@ -50,15 +48,14 @@ image of it.
   `npm test` covers the parser, layout and planner.
 - Built-in data, plus your own courses as typed lines, or JSON/CSV/text files exported from PrereqFlow.
   PDF import exists but is switched off.
-- Storage: `localStorage` only (the session, the plan, the grades toggle, and the shared design settings). It reads `otu.grades.v1` (written by GPA Tools) and never writes it; its own `prereqflow.session.v2` and `prereqflow.plan.v1` are read by GPA Tools.
+- Storage: `localStorage` only (the session, the plan, the grades toggle, and the light or dark choice every site here shares). It reads `otu.grades.v1` (written by GPA Tools) and never writes it; its own `prereqflow.session.v2` and `prereqflow.plan.v1` are read by GPA Tools.
 - Behaviour, data handling, storage keys and URLs are stable; design work restyles and reorganizes.
 
 ## Brand Commitments
 
-- Name: PrereqFlow; wordmark PREREQ/FLOW; credit "made by areeb · areeb-ece.github.io/prereqflow" on
-  the page and on every exported image. Written "areeb", lowercase.
-- Libre Franklin for interface text; mononoki for the wordmark, course codes, chart cards and exports
-  (confirmed 2026-10-20).
+- Name: PrereqFlow, set in Roboto Serif at 50% width. The three names side by side are the set's
+  wordmark. Credit: "Made by areeb." on the page, with the address on exported pictures.
+- Looks like a route map. One typeface for text, codes, cards and exports.
 - Unofficial: "for planning, not official advising". It never suggests Ontario Tech endorses it.
 - Voice: plain, short, says what a thing does.
 
@@ -72,12 +69,12 @@ image of it.
 
 1. The chart is the product: controls serve reading and planning the graph, and never crowd it.
 2. Never lose a student's work: sessions and plans persist, and destructive actions can be undone.
-3. One family: tokens and components come from the shared design system, not local copies of it.
+3. One set: looks, words and data match OTU Calendar and GPA Tools.
 4. Works on a phone and with a keyboard, as well as with a mouse.
 5. Honest data: unofficial, with a pointer to the academic calendar.
 
 ## Accessibility & Inclusion
 
-WCAG 2.2 AA: text contrast in every shared theme, full keyboard use with visible focus, focus kept
-inside dialogs, touch targets from the shared control sizes, and `prefers-reduced-motion` or the
-settings panel's Animations switch stops ambient motion.
+WCAG 2.2 AA in light and dark: text contrast, full keyboard use with visible focus (arrow keys on
+the map, and the same facts as lists in the strip), focus kept inside dialogs, 44 px touch targets
+on a phone, and `prefers-reduced-motion` respected.
